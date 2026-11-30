@@ -1,5 +1,5 @@
 import { esc, money, myCharacters, num, skillLevel, sync, activeParty, classLevel } from './util.mjs';
-import { AREA, AREA_HINT, POTENCY, POTENCY_HINT, USES, merchantDiscount } from './model.mjs';
+import { AREA, AREA_HINT, KINDS, POTENCY, POTENCY_HINT, USES, merchantDiscount } from './model.mjs';
 import { run } from './rpc.mjs';
 
 const { ApplicationV2 } = foundry.applications.api;
@@ -16,7 +16,7 @@ export class ProjectWizard extends ApplicationV2 {
 	};
 
 	result = null;
-	values = { potency: 'minor', area: 'individual', use: 'consumable', flawed: false, helpers: 0 };
+	values = { kind: 'tools', potency: 'minor', area: 'individual', use: 'consumable', flawed: false, helpers: 0 };
 
 	async _renderHTML() {
 		const chars = myCharacters();
@@ -26,6 +26,9 @@ export class ProjectWizard extends ApplicationV2 {
 		div.className = 'fupj-wiz';
 		div.innerHTML = `
 			<fieldset><legend>1 · The invention</legend>
+				<div class="kinds"><span>Kind</span>${Object.entries(KINDS)
+					.map(([k, x]) => `<label class="kind ${k === v.kind ? 'on' : ''}" data-tooltip="${esc(x.hint)}"><input type="radio" name="kind" value="${k}" ${k === v.kind ? 'checked' : ''}><i class="${x.icon}"></i>${esc(x.label)}</label>`)
+					.join('')}<small class="khint">${esc(KINDS[v.kind]?.hint ?? '')} Any kind uses the same cost tables below.</small></div>
 				<label>Name <input type="text" name="name" value="${esc(v.name ?? '')}" placeholder="Self-propelled lantern" required></label>
 				<label class="col">What it does, how it works, what it runs on<textarea name="description" rows="3">${esc(v.description ?? '')}</textarea></label>
 				<label>Inventor <select name="inventor">${chars.map((a) => `<option value="${a.uuid}" ${a.uuid === v.inventor ? 'selected' : ''}>${esc(a.name)}${classLevel(a, 'tinkerer') ? ' (Tinkerer)' : ''}</option>`).join('')}</select></label>
@@ -59,7 +62,9 @@ export class ProjectWizard extends ApplicationV2 {
 		const update = () => {
 			const fd = new foundry.applications.ux.FormDataExtended(form).object;
 			Object.assign(this.values, fd);
-			form.querySelectorAll('.pick').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked));
+			form.querySelectorAll('.pick, .kind').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked));
+			const kh = form.querySelector('.khint');
+			if (kh) kh.textContent = `${KINDS[fd.kind]?.hint ?? ''} Any kind uses the same cost tables below.`;
 			const base = POTENCY[fd.potency] * AREA[fd.area] * USES[fd.use] * (fd.flawed ? 0.75 : 1);
 			const inv = sync(fd.inventor);
 			const vision = skillLevel(inv, 'visionary');
@@ -102,6 +107,7 @@ export class ProjectWizard extends ApplicationV2 {
 		const f = formData.object;
 		const res = await run('create', {
 			name: f.name,
+			kind: KINDS[f.kind] ? f.kind : 'other',
 			description: f.description ? `<p>${esc(f.description)}</p>${f.flaw ? `<p><b>Flaw:</b> ${esc(f.flaw)}</p>` : ''}` : f.flaw ? `<p><b>Flaw:</b> ${esc(f.flaw)}</p>` : '',
 			inventor: f.inventor,
 			owner: f.owner === 'party' ? 'party' : f.inventor,

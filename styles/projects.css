@@ -18,7 +18,8 @@
 .fupj .muted, .fupj .empty { color: var(--ink3); }
 .fupj .sp { flex: 1; }
 
-.fupj-body { display: flex; flex-direction: column; height: 100%; }
+.fupj-dash .window-content { overflow: hidden; }
+.fupj-body { display: flex; flex-direction: column; flex: 1; height: 100%; min-height: 0; }
 .fupj .dhead { display: flex; gap: 14px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line2); }
 .fupj .kicker { font-family: var(--disp); letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold); font-size: 12px; }
 .fupj .day { font-family: var(--disp); font-size: 30px; line-height: 1; }
@@ -29,8 +30,8 @@
 .fupj .who small { color: var(--ink2); }
 .fupj .who select { height: 24px; max-width: 150px; }
 .fupj .who input { height: 24px; width: 110px; margin-left: 4px; }
-.fupj .projects { flex: 1; overflow-y: auto; padding: 10px 14px; display: flex; flex-direction: column; gap: 10px; }
-.fupj .proj { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.fupj .projects { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 14px; display: flex; flex-direction: column; gap: 10px; }
+.fupj .proj { flex: none; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
 .fupj .proj.st-done { border-color: var(--good); }
 .fupj .proj .top { display: flex; gap: 12px; align-items: center; }
 .fupj .clock path { fill: rgba(255, 255, 255, 0.07); stroke: var(--bg); stroke-width: 1.5; }
@@ -92,3 +93,28 @@
 .fupj-chat h3 { margin: 0 0 4px; }
 .fupj-chat ul { margin: 0; padding-left: 18px; }
 .fupj .proj.st-done .drop { display: none; }
+
+/* a window sized to its content still fits on the screen, and scrolls */
+.application.fupj-wizard { max-height: calc(100vh - 40px); }
+.fupj-wizard .window-content { overflow-y: auto; min-height: 0; }
+
+/* tabs: projects and rituals */
+.fupj .tabs { display: flex; gap: 4px; padding: 6px 14px 0; border-bottom: 1px solid var(--line2); }
+.fupj .tabs button { font-family: var(--disp); font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 4px 10px 6px; color: var(--ink2); }
+.fupj .tabs button.on { color: var(--gold); border-bottom-color: var(--gold); background: none; }
+.fupj .tabs button small { font-family: var(--text); font-size: 11px; color: var(--ink3); margin-left: 2px; }
+.fupj .rules { flex: none; font-size: 13px; color: var(--ink2); line-height: 1.4; padding: 8px 10px; border: 1px solid var(--line2); border-radius: 4px; background: rgba(0, 0, 0, 0.18); }
+.fupj .rules b { color: var(--gold); font-weight: 400; font-family: var(--disp); letter-spacing: 0.05em; }
+.fupj .ritual .rico { width: 64px; text-align: center; font-size: 34px; color: var(--acc); }
+.fupj .ritual .tools .cta { font-size: 14px; padding: 3px 10px; }
+.fupj .meta i { color: var(--gold); }
+
+/* kind of invention */
+.fupj-wiz .kinds { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.fupj-wiz .kinds > span { width: 100%; font-size: 12px; color: var(--ink3); text-transform: uppercase; letter-spacing: 0.08em; }
+.fupj-wiz .kind { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border: 1px solid var(--line2); border-radius: 12px; cursor: pointer; font-size: 13px; }
+.fupj-wiz .kind input { display: none; }
+.fupj-wiz .kind.on { border-color: var(--gold); background: rgba(242, 196, 90, 0.16); }
+.fupj-wiz .kind i { color: var(--gold); }
+.fupj-wiz .khint { width: 100%; color: var(--ink3); }
+.fupj-wiz .warn { color: var(--bad); margin: 0; }
