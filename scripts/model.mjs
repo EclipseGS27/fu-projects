@@ -32,7 +32,7 @@ export const isProject = (item) => item?.type === 'project';
 export const data = (item) => foundry.utils.mergeObject(blank(), item?.getFlag(MODULE_ID, 'data') ?? {}, { inplace: false });
 
 function blank() {
-	return { inventor: null, paid: 0, materials: [], special: { needed: '', have: false }, helpers: 0, helpersPaid: 0, workers: [], log: [], complications: [], result: null, resultTo: 'inventor', deadline: 0, skip: 0, blocked: false, clockScene: null, done: false };
+	return { kind: '', inventor: null, paid: 0, materials: [], special: { needed: '', have: false }, helpers: 0, helpersPaid: 0, workers: [], log: [], complications: [], result: null, resultTo: 'inventor', deadline: 0, skip: 0, blocked: false, clockScene: null, done: false };
 }
 
 /** Every project the party can see: on party characters and on the party actor */
@@ -128,7 +128,7 @@ export const OPS = {
 					numHelper: { value: num(p.helpers) },
 					lvlVision: { value: skillLevel(sync(p.inventor), 'visionary') },
 				},
-				flags: { [MODULE_ID]: { data: { ...blank(), inventor: p.inventor, special: { needed: p.special ?? '', have: false }, helpers: num(p.helpers), flaw: p.flaw ?? '', result: p.result ?? null, resultTo: p.resultTo ?? 'inventor', deadline: num(p.deadline) } } },
+				flags: { [MODULE_ID]: { data: { ...blank(), kind: KINDS[p.kind] ? p.kind : '', inventor: p.inventor, special: { needed: p.special ?? '', have: false }, helpers: num(p.helpers), flaw: p.flaw ?? '', result: p.result ?? null, resultTo: p.resultTo ?? 'inventor', deadline: num(p.deadline) } } },
 			},
 		]);
 		postChat(`<h3>New project: ${esc(item.name)}</h3><p>${esc(owner.name)} · ${money(costOf(item) - discountOf(item))} · ${progressOf(item).max} progress</p>`);
@@ -431,4 +431,57 @@ export async function syncClock(item, remove = false) {
 		if (!remove && d.clockScene) list = [...list, { id: `fupj-${item.id}`, name: item.name, max: Math.min(pr.max, 24), current: Math.round((pr.current / pr.max) * Math.min(pr.max, 24)), kind: 'goal', tick: false, hidden: false }];
 		await scene.setFlag('fu-battle-ui', 'clocks', list);
 	}
+}
+
+/* ---------------------------------------------------------------- */
+/* Kinds of invention (what the project is for; the cost tables     */
+/* above apply to every kind)                                       */
+/* ---------------------------------------------------------------- */
+
+export const KINDS = {
+	transport: { label: 'Transport', icon: 'fa-solid fa-ship', hint: 'Carts, boats, gliders, diving bells, flying machines.' },
+	senses: { label: 'Light & senses', icon: 'fa-solid fa-lightbulb', hint: 'Lamps, lenses, detectors, devices that see or hear for you.' },
+	communication: { label: 'Communication', icon: 'fa-solid fa-tower-broadcast', hint: 'Sound relays, signal devices, messenger contraptions.' },
+	protection: { label: 'Protection', icon: 'fa-solid fa-shield-halved', hint: 'Shelter from heat, cold, water or magic for a person, a room or a town.' },
+	healing: { label: 'Healing & supplies', icon: 'fa-solid fa-flask', hint: 'Remedies, rations, restoratives (usually consumable).' },
+	tools: { label: 'Tools & automatons', icon: 'fa-solid fa-gears', hint: 'Machines that do a task for the inventor: dig, lift, guard, build.' },
+	energy: { label: 'Magic & energy', icon: 'fa-solid fa-bolt', hint: 'Power sources, magic suppressors, enchanted engines.' },
+	mind: { label: 'Mind & memory', icon: 'fa-solid fa-brain', hint: 'Illusions, memory devices, instruments that sway feelings.' },
+	world: { label: 'World-changing', icon: 'fa-solid fa-earth-europe', hint: 'Teleporters, weather engines, doors to other worlds or times.' },
+	other: { label: 'Something else', icon: 'fa-solid fa-wand-sparkles', hint: 'Anything the group and the GM agree on.' },
+};
+
+/* ---------------------------------------------------------------- */
+/* Rituals (Project FU's ritual items: the system works out the MP, */
+/* the Difficulty Level and the clock from potency and area)        */
+/* ---------------------------------------------------------------- */
+
+/** The same tables Project FU uses for ritual items */
+export const RITUAL_POTENCY = {
+	minor: { mp: 20, dl: 7, clock: 4 },
+	medium: { mp: 30, dl: 10, clock: 6 },
+	major: { mp: 40, dl: 13, clock: 6 },
+	extreme: { mp: 50, dl: 16, clock: 8 },
+};
+export const RITUAL_AREA = { individual: 1, small: 2, large: 3, huge: 4 };
+export const DISCIPLINES = { arcanism: 'Arcanism', chimerism: 'Chimerism', elementalism: 'Elementalism', entropism: 'Entropism', ritualism: 'Ritualism', spiritism: 'Spiritism' };
+
+export const isRitual = (item) => item?.type === 'ritual';
+export const ritualCost = (potency, area) => num(RITUAL_POTENCY[potency]?.mp) * num(RITUAL_AREA[area], 1);
+
+/** Ritual disciplines a character's classes grant (class benefits) */
+export function disciplinesOf(actor) {
+	const out = new Set();
+	for (const c of actor?.items?.contents ?? []) {
+		if (c.type !== 'class') continue;
+		for (const [k, v] of Object.entries(c.system?.benefits?.rituals ?? {})) if (v?.value && DISCIPLINES[k]) out.add(k);
+	}
+	return [...out];
+}
+
+/** Every ritual on the party's characters */
+export function allRituals() {
+	const out = [];
+	for (const a of partyCharacters()) for (const i of a.items.filter(isRitual)) out.push(i);
+	return out;
 }

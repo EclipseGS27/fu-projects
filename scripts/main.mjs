@@ -1,12 +1,14 @@
 import { MODULE_ID, SOCKET } from './util.mjs';
-import { isProject, allProjects, data } from './model.mjs';
+import { isProject, isRitual, allProjects, allRituals, data } from './model.mjs';
 import { onSocket, request } from './rpc.mjs';
 import { Dashboard } from './dashboard.mjs';
 import { ProjectWizard } from './wizard.mjs';
+import { RitualWizard } from './ritual.mjs';
 
 let dash = null;
-const open = () => {
+const open = (tab) => {
 	dash ??= new Dashboard();
+	if (tab === 'projects' || tab === 'rituals') dash.tab = tab;
 	dash.render({ force: true });
 	return dash;
 };
@@ -22,16 +24,16 @@ Hooks.once('init', () => {
 	reg('merchantDiscount', { name: 'Merchant in the party: material discount (%)', hint: 'Homebrew. When anyone in the party has the Merchant class, project materials cost this much less. 0 turns it off.', scope: 'world', type: Number, range: { min: 0, max: 50, step: 5 }, default: 10 });
 	reg('createItem', { name: 'Create the finished item', hint: 'When a project completes, put the result on the inventor or in the party stash.', scope: 'world', type: Boolean, default: true });
 	game.settings.register(MODULE_ID, 'downtime', { scope: 'world', config: false, type: Object, default: { day: 1, activities: {}, log: [] }, onChange: rerender });
-	game.modules.get(MODULE_ID).api = { open, wizard: () => new ProjectWizard().render({ force: true }), request, projects: allProjects, data };
+	game.modules.get(MODULE_ID).api = { open, wizard: () => new ProjectWizard().render({ force: true }), ritual: () => new RitualWizard().render({ force: true }), request, projects: allProjects, rituals: allRituals, data };
 });
 
 Hooks.once('ready', () => {
 	game.socket.on(SOCKET, onSocket);
 });
 
-for (const h of ['createItem', 'updateItem', 'deleteItem']) Hooks.on(h, (item) => isProject(item) && rerender());
+for (const h of ['createItem', 'updateItem', 'deleteItem']) Hooks.on(h, (item) => (isProject(item) || isRitual(item)) && rerender());
 Hooks.on('updateActor', (actor, changed) => {
-	if (changed.system?.resources?.zenit) rerender();
+	if (changed.system?.resources?.zenit || changed.system?.resources?.mp) rerender();
 });
 
 Hooks.on('getSceneControlButtons', (controls) => {

@@ -1,7 +1,8 @@
 import { activeParty, classLevel, esc, money, myCharacters, num, partyCharacters, sync, zenitOf } from './util.mjs';
-import { ACTIVITIES, COMPLICATIONS, allProjects, costOf, dailyProgress, data, discountOf, downtime, owed, progressOf, status } from './model.mjs';
+import { ACTIVITIES, COMPLICATIONS, DISCIPLINES, KINDS, allProjects, allRituals, costOf, dailyProgress, data, discountOf, downtime, owed, progressOf, status } from './model.mjs';
 import { run } from './rpc.mjs';
 import { ProjectWizard } from './wizard.mjs';
+import { RitualWizard } from './ritual.mjs';
 
 const { ApplicationV2 } = foundry.applications.api;
 
@@ -29,6 +30,10 @@ export class Dashboard extends ApplicationV2 {
 		position: { width: 860, height: 720 },
 		actions: {
 			newProject: () => new ProjectWizard().render({ force: true }),
+			newRitual: () => new RitualWizard().render({ force: true }),
+			tab: Dashboard.#tab,
+			perform: Dashboard.#perform,
+			ritualClock: Dashboard.#ritualClock,
 			endDay: Dashboard.#endDay,
 			work: Dashboard.#work,
 			pay: Dashboard.#pay,
@@ -44,6 +49,7 @@ export class Dashboard extends ApplicationV2 {
 	};
 
 	openLogs = new Set();
+	tab = 'projects';
 
 	async _renderHTML() {
 		const dt = downtime();
@@ -72,9 +78,21 @@ export class Dashboard extends ApplicationV2 {
 			})
 			.join('');
 
+		const rituals = allRituals();
+		const tabs = `<nav class="tabs"><button type="button" class="${this.tab === 'projects' ? 'on' : ''}" data-action="tab" data-tab="projects"><i class="fa-solid fa-screwdriver-wrench"></i> Projects <small>${projects.length}</small></button><button type="button" class="${this.tab === 'rituals' ? 'on' : ''}" data-action="tab" data-tab="rituals"><i class="fa-solid fa-hand-sparkles"></i> Rituals <small>${rituals.length}</small></button></nav>`;
+		const head = `<header class="dhead"><div><div class="kicker">Downtime</div><div class="day">Day ${dt.day}</div></div>
+				<div class="people">${people || '<small>No party characters.</small>'}</div></header>${tabs}`;
+		if (this.tab === 'rituals') {
+			const cards = rituals.map((item) => this.#ritualCard(item, gm)).join('');
+			div.innerHTML = `${head}
+			<div class="projects">
+				<div class="rules"><b>Rituals</b> produce magical effects that go beyond spells, such as wards or divinations. A character can perform one only in a ritual discipline their class grants (Arcanism, Chimerism, Elementalism, Entropism, Ritualism, Spiritism). The MP cost comes from the potency, times the area; the caster makes a Magic Check 【INS + WLP】 against the potency's Difficulty Level. Long or difficult rituals can be tracked with a clock.</div>
+				${cards || '<p class="empty">No rituals yet. Add one with New ritual.</p>'}</div>
+			<footer><button type="button" data-action="newRitual"><i class="fa-solid fa-plus"></i> New ritual</button><span class="sp"></span></footer>`;
+			return div;
+		}
 		const cards = projects.map((item) => this.#card(item, mine, gm)).join('');
-		div.innerHTML = `<header class="dhead"><div><div class="kicker">Downtime</div><div class="day">Day ${dt.day}</div></div>
-				<div class="people">${people || '<small>No party characters.</small>'}</div></header>
+		div.innerHTML = `${head}
 			<div class="projects">${cards || '<p class="empty">No projects yet. Start one with New project.</p>'}</div>
 			<footer><button type="button" data-action="newProject"><i class="fa-solid fa-plus"></i> New project</button><span class="sp"></span>
 				${gm ? `<button type="button" class="cta" data-action="endDay" data-tooltip="Every project with someone working on it (or helpers) advances, then a new day begins"><i class="fa-solid fa-moon"></i> End the day</button>` : ''}</footer>`;
@@ -101,7 +119,7 @@ export class Dashboard extends ApplicationV2 {
 		return `<article class="proj st-${st.id}" data-item="${item.uuid}">
 			<div class="top">${clockSvg(p.current, p.max)}
 				<div class="info"><div class="nm">${esc(item.name)}</div>
-					<div class="meta">${esc(inventor?.name ?? item.parent?.name ?? '')} · ${esc(item.system?.potency?.value)} · ${esc(item.system?.area?.value)} · ${esc(item.system?.use?.value)}${item.system?.isFlawed?.value ? ' · flawed' : ''}</div>
+					<div class="meta">${KINDS[d.kind] ? `<i class="${KINDS[d.kind].icon}"></i> ${esc(KINDS[d.kind].label)} · ` : ''}${esc(inventor?.name ?? item.parent?.name ?? '')} · ${esc(item.system?.potency?.value)} · ${esc(item.system?.area?.value)} · ${esc(item.system?.use?.value)}${item.system?.isFlawed?.value ? ' · flawed' : ''}</div>
 					<div class="prog"><b>${p.current}/${p.max}</b> progress · <span class="st">${esc(st.label)}</span>${st.id !== 'done' ? ` · ${dp.total}/day${eta ? ` · ≈ ${eta} day${eta > 1 ? 's' : ''}` : ''}` : ''}${d.deadline ? ` · <span class="dl">${d.deadline} day${d.deadline > 1 ? 's' : ''} to the deadline</span>` : ''}</div>
 				</div>
 				<div class="tools">
@@ -123,6 +141,51 @@ export class Dashboard extends ApplicationV2 {
 			<button type="button" class="logbtn" data-action="toggleLog" data-item="${item.uuid}">${this.openLogs.has(item.uuid) ? 'Hide' : 'Show'} log (${d.log.length})</button>
 			${this.openLogs.has(item.uuid) ? `<ul class="log">${d.log.map((l) => `<li><small>${new Date(l.t).toLocaleDateString()}</small> ${esc(l.text)}</li>`).join('')}</ul>` : ''}
 		</article>`;
+	}
+
+	/** A ritual on a party character: what it costs, its check, its clock, and Perform */
+	#ritualCard(item, gm) {
+		const sys = item.system ?? {};
+		const actor = item.parent;
+		const canEdit = gm || item.isOwner;
+		const discipline = DISCIPLINES[item.getFlag('fu-projects', 'discipline')] ?? sys.summary?.value ?? '';
+		const clock = sys.hasClock?.value ? { current: num(sys.progress?.current), max: Math.max(1, num(sys.progress?.max, 1)) } : null;
+		const mp = num(sys.mpCost?.value);
+		const has = num(actor?.system?.resources?.mp?.value);
+		const done = clock && clock.current >= clock.max;
+		return `<article class="proj ritual ${done ? 'st-done' : ''}" data-item="${item.uuid}">
+			<div class="top">${clock ? clockSvg(clock.current, clock.max) : '<i class="fa-solid fa-hand-sparkles rico"></i>'}
+				<div class="info"><div class="nm">${esc(item.name)}</div>
+					<div class="meta">${esc(actor?.name ?? '')}${discipline ? ` · ${esc(discipline)}` : ''} · ${esc(sys.potency?.value)} · ${esc(sys.area?.value)}</div>
+					<div class="prog"><b>${mp} MP</b> · Magic Check DL ${num(sys.dLevel?.value)}${clock ? ` · clock <b>${clock.current}/${clock.max}</b>${done ? ' · <span class="okk">complete</span>' : ''}` : ''}${mp > has ? ` · <span class="dl">${esc(actor?.name ?? '')} has ${has} MP</span>` : ''}</div>
+				</div>
+				<div class="tools">
+					<button type="button" data-action="sheet" data-item="${item.uuid}" data-tooltip="Open the ritual"><i class="fa-solid fa-file-lines"></i></button>
+					${canEdit && clock ? `<button type="button" data-action="ritualClock" data-item="${item.uuid}" data-n="-1" data-tooltip="Erase a section">−</button><button type="button" data-action="ritualClock" data-item="${item.uuid}" data-n="1" data-tooltip="Fill a section">+</button>` : ''}
+					${canEdit ? `<button type="button" class="cta" data-action="perform" data-item="${item.uuid}" data-tooltip="Roll the Magic Check (Project FU spends the MP from the chat card)"><i class="fa-solid fa-dice-d20"></i> Perform</button>` : ''}
+				</div>
+			</div>
+		</article>`;
+	}
+
+	static #tab(e, t) {
+		this.tab = t.dataset.tab;
+		this.render();
+	}
+
+	static async #perform(e, t) {
+		const item = await fromUuid(t.dataset.item);
+		if (!item) return;
+		if (typeof item.roll === 'function') return item.roll();
+		return item.system?.roll?.();
+	}
+
+	static async #ritualClock(e, t) {
+		const item = await fromUuid(t.dataset.item);
+		if (!item) return;
+		const max = Math.max(1, num(item.system?.progress?.max, 1));
+		const cur = Math.max(0, Math.min(max, num(item.system?.progress?.current) + num(t.dataset.n)));
+		await item.update({ 'system.progress.current': cur });
 	}
 
 	_replaceHTML(result, content) {
